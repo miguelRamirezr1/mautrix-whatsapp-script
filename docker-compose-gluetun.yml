@@ -1,0 +1,36 @@
+services:
+  gluetun:
+    image: qmcgaw/gluetun
+    container_name: gluetun
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    # No 'ports:' on purpose. The mautrix-whatsapp bridges (29318, 29319) live
+    # in this container's network namespace, and Synapse reaches them over
+    # matrix_net as gluetun:<port>; phones only talk to Synapse/ntfy. Publishing
+    # them exposed the bridges' HTTP API on every host interface (IPv4 + IPv6),
+    # and Docker's DNAT bypasses the host firewall. If you ever need one from
+    # the host for debugging, bind it to loopback only: "127.0.0.1:29318:29318".
+    volumes:
+      - gluetun:/gluetun
+    networks:
+      matrix_net:
+      gluetun:
+        ipv4_address: ${GLUETUN_STATIC_CONTAINER_IP}
+    restart: "unless-stopped"
+    environment:
+      - LOG_LEVEL=debug
+      - VPN_SERVICE_PROVIDER=mullvad
+      - VPN_TYPE=wireguard
+      - WIREGUARD_PRIVATE_KEY=${MULLVAD_INTERFACE_PRIVATEKEY}
+      - WIREGUARD_ADDRESSES=${MULLVAD_INTERFACE_ADDRESS}
+
+volumes:
+  gluetun:
+
+networks:
+  gluetun:
+    external: true
+  matrix_net:
+    external: true
