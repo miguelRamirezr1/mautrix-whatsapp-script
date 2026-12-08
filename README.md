@@ -4,7 +4,7 @@ This project lets you read and send your WhatsApp messages from an open-source [
 
 It is two guided bash scripts. The first deploys a Synapse homeserver, a Postgres database and one mautrix-whatsapp bridge per WhatsApp account. The second adds push notifications through a self-hosted [ntfy](https://github.com/binwiederhier/ntfy) gateway, for Android phones without Google services.
 
-It is designed for one specific, private setup: a home server that is reachable **only** through WireGuard or Tailscale. Nothing is exposed to the internet, so there is no domain to buy, no ports to forward and no certificates to manage. Optionally, the bridges' traffic to WhatsApp leaves through a commercial VPN using [gluetun](https://github.com/qdm12/gluetun).
+It is designed for one specific, private setup: a server in a place you control, such as your home, that is reachable **only** through WireGuard or Tailscale. Nothing is exposed to the internet, so there is no domain to buy, no ports to forward and no certificates to manage. Optionally, the bridges' traffic to WhatsApp leaves through a commercial VPN using [gluetun](https://github.com/qdm12/gluetun).
 
 The scripts ask for every value on the terminal with an example, explain why each step is needed, check that the bridges really started, and are safe to run again over an existing deployment.
 
@@ -52,7 +52,7 @@ Both scripts ask for every value on the terminal, show an example or a default f
 | 01 | Number of WhatsApp accounts | `2` |
 | 01 | Use an existing gluetun container | `n`, or `y` and its name (`gluetun`) |
 | 01 | Matrix username and password | `alice` |
-| 01 | Postgres password | without `@`, `:` or `/` |
+| 01 | Postgres password | letters, digits and symbols like `. _ - + = !`; not `@ : / ? # % ' " \ \| & $` or spaces |
 | 02 | ntfy port and phone username | `2586`, `phone` |
 
 **The IP is permanent.** It becomes the Matrix `server_name` and is part of every user and room ID (`@alice:10.8.0.1`). Script 01 lists the server's addresses and only accepts one that is assigned to the server. Changing it later means starting over.
@@ -61,7 +61,7 @@ Both scripts ask for every value on the terminal, show an example or a default f
 
 **`01-setup-matrix-whatsapp-stack.sh`**
 
-1. Creates the shared Docker network and writes `compose.yml` (mode 600) in the working directory.
+1. Creates the shared Docker network and writes `compose.yml` and a `.env` with the Postgres password (both mode 600) in the working directory.
 2. Starts Postgres and creates one database for Synapse and one per bridge.
 3. Generates the Synapse configuration, switches it to Postgres and creates your Matrix user.
 4. For each bridge: generates and edits `config.yaml`, pauses so you can review it in your editor, and registers the bridge with Synapse.
@@ -114,13 +114,38 @@ Apps for the phone, installed by hand:
 
 Bridge documentation: <https://docs.mau.fi/bridges/go/whatsapp/>.
 
+## Uninstall
+
+Run these in the working directory of script 01 (`~/matrix` by default).
+
+Stop and remove the containers but **keep all data** (chats, media, linked WhatsApp sessions). Running script 01 again brings everything back:
+
+```bash
+docker compose down
+```
+
+Remove the containers **and delete all data**. This cannot be undone:
+
+```bash
+docker compose down -v
+```
+
+If you used script 02, do the same for ntfy in its directory (`~/ntfy` by default), with or without `-v`:
+
+```bash
+docker compose -f compose-ntfy.yml down
+```
+
+To remove the last traces, delete the two directories and the shared network (`docker network rm matrix_net`; disconnect gluetun from it first if you use it). On your phone, remove the bridges under WhatsApp > Linked devices.
+
 ## Security model and limits
 
-- The only protection in transit is the VPN tunnel. Do not publish these ports to the internet.
+- **Keep the server somewhere only you can reach.** Nothing is encrypted at rest: the database, the media files and the linked WhatsApp sessions sit unencrypted on the server's disk, and bridged WhatsApp messages are stored there in readable form. Anyone with physical or root access to the machine can read them. Use full-disk encryption (for example LUKS) if the machine could be stolen or accessed by others.
+- **The only protection in transit is the VPN tunnel.** Inside it everything is plain HTTP. Do not publish these ports to the internet.
 - Synapse and ntfy listen only on the IP you enter.
-- The Postgres password is stored in plain text in `compose.yml` (mode 600) and in each bridge's `config.yaml`.
+- The Postgres password is kept out of `compose.yml`: it is stored in `.env` (mode 600) in the working directory. It is also written, in plain text, to Synapse's `homeserver.yaml` and each bridge's `config.yaml` inside the Docker volumes, which only root can read.
 - All images use the `latest` tag, so an update can change behaviour. The review pause in script 01 exists for that reason.
-- Interactive only: there is no unattended mode and no uninstall script.
+- Interactive only: there is no unattended mode.
 
 ## Licence
 
