@@ -4,7 +4,7 @@ This project lets you read and send your WhatsApp messages from an open-source [
 
 It is two guided bash scripts. The first deploys a Synapse homeserver, a Postgres database and one mautrix-whatsapp bridge per WhatsApp account. The second adds push notifications through a self-hosted [ntfy](https://github.com/binwiederhier/ntfy) gateway, for Android phones without Google services.
 
-It is designed for one specific, private setup: a server in a place you control, such as your home, that is reachable **only** through WireGuard or Tailscale. Nothing is exposed to the internet, so there is no domain to buy, no ports to forward and no certificates to manage. Optionally, the bridges' traffic to WhatsApp leaves through a commercial VPN using [gluetun](https://github.com/qdm12/gluetun).
+It is designed for one specific, private setup: a server in a place you control, such as your home, that is reachable **only** through WireGuard or Tailscale. Matrix itself is never exposed to the internet, so there is no domain to buy and no certificates to manage; the only thing reachable from outside is the VPN. Optionally, the bridges' traffic to WhatsApp leaves through a commercial VPN using [gluetun](https://github.com/qdm12/gluetun).
 
 The scripts ask for every value on the terminal with an example, explain why each step is needed, check that the bridges really started, and are safe to run again over an existing deployment.
 
@@ -20,6 +20,27 @@ phone ──VPN──▶ Synapse :8008 ──▶ Postgres
 ```
 
 > **WhatsApp terms.** Third-party clients and bridges are against WhatsApp's terms of service. Accounts can be restricted or banned. Use this at your own risk.
+
+## Intended network setup
+
+The scripts do not set up the VPN. They expect this to be working first:
+
+```
+phone / laptop                      your network
+(WireGuard or Tailscale app) ──internet──▶ router ──▶ server (WireGuard or Tailscale)
+        VPN client                                      └─ Synapse, ntfy: VPN only
+```
+
+1. **A VPN on the server**, so you can reach it from outside. Either a WireGuard server, or Tailscale installed on the machine.
+2. **The VPN app on every device you will chat from** (phone, laptop), set up as a client of that WireGuard server or signed in to the same Tailscale network.
+3. **WireGuard only: a port forward on your router.** Forward the WireGuard UDP port (51820 by default) to the server. This is the only port opened to the internet.
+4. **WireGuard only: an address the clients can find.** In each client's configuration, `Endpoint` must point to your home connection:
+   - If your public IP never changes, use it directly: `Endpoint = 203.0.113.10:51820`.
+   - If your provider rotates it, set up a dynamic DNS (DDNS) name that follows the IP, and use the name: `Endpoint = myhome.example.org:51820`.
+
+Tailscale needs neither step 3 nor step 4: it connects the devices without a port forward or a public address. It is also the option to choose if your provider does not give you a public IP of your own (CGNAT), because a port forward cannot work there.
+
+Once a device connects through the VPN and can ping the server's VPN-side IP, you are ready. That IP is the one both scripts ask for.
 
 ## Requirements
 
